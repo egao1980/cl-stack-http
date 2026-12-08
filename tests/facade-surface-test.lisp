@@ -94,15 +94,13 @@
   (if (not (%async-stack-installed-p))
       (skip +async-skip-message+)
       (progn
-        ;; #27 offered two fixes: make :auto async-first or fix the docs. An
-        ;; async-first blocking :auto broke requests from a thread pool
-        ;; (event-backend-libuv#31, test AUTO-ASYNC-GET-FROM-THREADS), so
-        ;; blocking calls keep dexador first and -ASYNC calls go async first;
-        ;; README and the cl-stack docs say so.
-        (testing "README: blocking :auto is dexador first off Windows"
+        ;; Blocking :auto went dexador first while loops on several threads
+        ;; corrupted event-backend-libuv (#31, now fixed; test
+        ;; AUTO-ASYNC-GET-FROM-THREADS). Since #32 it is async first too.
+        (testing "README: blocking :auto is async first off Windows"
           (let ((b (ensure-http-backend :auto)))
-            (ok (string-equal "dexador" (backend-name b))
-                (format nil "blocking :auto chose ~A, want dexador" (backend-name b)))))
+            (ok (string-equal "async" (backend-name b))
+                (format nil "blocking :auto chose ~A, want async" (backend-name b)))))
         (testing "README: :auto for -ASYNC calls is async/libuv first"
           (let ((b (cl-stack-http::%ensure-http-backend :auto t)))
             (ok (string-equal "async" (backend-name b))

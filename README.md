@@ -61,7 +61,7 @@ Pins often used with this facade: `http-protocol` **0.4.3**, backends
 
 | Prefer | System | Notes |
 |--------|--------|-------|
-| `:auto` | platform order | Windows: winhttp → async → dexador. Elsewhere blocking calls go dexador → async, and `-async` calls go async → dexador. Async counts only when it has an event backend (libuv installed, or one you bound) |
+| `:auto` | platform order | Windows: winhttp → async → dexador. Elsewhere async → dexador, for blocking and `-async` calls. Async counts only when it has an event backend (libuv installed, or one you bound) |
 | `:dexador` | `http-backend-dexador` | sync HTTP/1.1 |
 | `:async` | `http-backend-async` | event-protocol; HTTP/2 when `http-protocol` asks |
 | `:winhttp` | `http-backend-winhttp` | Windows; HTTP/2 via WinHTTP |
@@ -71,17 +71,14 @@ Pins often used with this facade: `http-protocol` **0.4.3**, backends
 (stack-http:with-backend (:winhttp) …)
 ```
 
-Why two orders: dexador blocks on the calling thread over a locked connection
-pool, so `get` from a thread pool is safe. A blocking call on the async
-backend runs a libuv loop of its own, and loops on several threads at once
-corrupt event-backend-libuv's handle tables
-([event-backend-libuv#31](https://github.com/egao1980/event-backend-libuv/issues/31)).
-`get-async` and the other `-async` calls need a backend with `send-async`,
-which dexador lacks, so they take the async backend. A session that `:auto`
-set up keeps dexador for its blocking calls and sends its `-async` calls
-through the async backend with the same client (cookies, headers,
-timeouts). Pass `:preferred :async` to use async for everything, HTTP/2 on
-blocking calls included (dexador is HTTP/1.1 only).
+Off Windows `:auto` is async first for every call (#32): HTTP/2 when the
+server offers it, one engine for blocking and `-async` calls. A blocking call
+on the async backend runs on the client's I/O thread or a loop of its own;
+loops on several threads at once are safe since
+[event-backend-libuv#31](https://github.com/egao1980/event-backend-libuv/issues/31)
+(test `auto-async-get-from-threads`). Dexador is the fallback when the async
+stack is not installed or has no event backend. Before 0.3.0 blocking calls
+went dexador first. Pass `:preferred :dexador` to keep that.
 
 `:async` (explicit or picked by `:auto`) needs no event-loop setup: it loads
 `event-backend-libuv` when installed and, when they are unset, sets
@@ -105,7 +102,7 @@ readers and conditions are re-exported (the same symbols), so
 | Response | `http-response` `response-status` `response-headers` `response-header` `response-body` `response-data` `response-url` `response-http-version` `response-cookies` `response-history` `response-request` `response-elapsed` `response-bytes-downloaded` `response-trailers` `body-stream` |
 | DX | `response-text` `response-json` `response-content` `response-ok-p` `raise-for-status` `with-stream` `iter-lines` … |
 | Conditions | `http-error` `http-protocol-error` `http-connection-error` `http-timeout-error` `http-tls-error` `http-redirect-error` `http-canceled` `http-incomplete-response` `http-status-error` (`http-status-error-status`, `http-status-error-response`) `http-client-error` `http-server-error` |
-| Transport | `make-http-timeout` `make-http-retry` `make-secret` `reveal` `*http-backend*` |
+| Transport | `make-http-timeout` `make-http-retry` `make-secret` `reveal` `*http-backend*` (bound, it serves calls with no `:backend` / `:preferred`, ahead of `*preferred-backend*`) |
 
 ```lisp
 (handler-case (stack-http:get "https://httpbin.org/status/404" :raise-for-status t)
