@@ -101,16 +101,13 @@
    takes the first one available, and skips async when it has no event
    backend. Windows: winhttp → async → dexador.
 
-   Elsewhere, blocking calls (REQUEST, GET, sessions, downloads) go dexador →
-   async: dexador blocks on the caller's thread over a locked pool, while a
-   blocking async call runs a libuv loop of its own, and loops on several
-   threads at once corrupt event-backend-libuv's handle tables
-   (event-backend-libuv#31), so requests from a thread pool failed. ASYNC
-   (REQUEST-ASYNC, GET-ASYNC, session -ASYNC calls) goes async → dexador: the
-   stack's event engine first, since dexador has no SEND-ASYNC (#27).
-   Kept behind this one function for the logic-family migration (#31)."
+   Elsewhere async → dexador for blocking and ASYNC calls alike (#32).
+   Blocking calls went dexador first while libuv loops on several threads
+   corrupted event-backend-libuv's handle tables (event-backend-libuv#31,
+   fixed). ASYNC and this one function stay for the logic-family migration
+   (#31)."
   #+win32 (progn async '(:winhttp :async :dexador))
-  #-win32 (if async '(:async :dexador) '(:dexador :async)))
+  #-win32 (progn async '(:async :dexador)))
 
 (defun %ensure-http-backend (prefer async)
   "ENSURE-HTTP-BACKEND with the :auto order for blocking calls, or with ASYNC
@@ -132,10 +129,17 @@
    (t (error 'http-protocol-error
              :message (format nil "invalid backend prefer ~S" prefer)))))
 
-(defun ensure-http-backend (&optional (prefer *preferred-backend*))
-  "Return an HTTP-BACKEND for blocking calls, loading systems as needed.
+(defun %default-preference ()
+  "What a call with no :BACKEND or :PREFERRED uses: a bound *HTTP-BACKEND*
+   (http-protocol's own default), else *PREFERRED-BACKEND* (#33). An
+   explicit :PREFERRED, :BACKEND or WITH-BACKEND still wins over it."
+  (or *http-backend* *preferred-backend*))
 
-   PREFER — :auto (platform order, see %AUTO-BACKEND-ORDER: dexador first
+(defun ensure-http-backend (&optional (prefer (%default-preference)))
+  "Return an HTTP-BACKEND for blocking calls, loading systems as needed.
+   PREFER defaults to a bound *HTTP-BACKEND*, else *PREFERRED-BACKEND*.
+
+   PREFER — :auto (platform order, see %AUTO-BACKEND-ORDER: async first
    off Windows), :dexador, :async, :winhttp, an HTTP-BACKEND instance, or
    NIL → *HTTP-BACKEND* then :auto. REQUEST-ASYNC resolves :auto async first.
    :async (explicit, or chosen by :auto) also wires an event backend when

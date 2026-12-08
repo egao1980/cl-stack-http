@@ -40,3 +40,18 @@
                           :chunk-size 2)
       (ok (= total (length payload)))
       (ok (= (response-bytes-downloaded resp) (length payload))))))
+
+(deftest bound-http-backend-wins-over-auto
+  (testing "#33: a bound *HTTP-BACKEND* serves facade calls while *PREFERRED-BACKEND* is :auto"
+    (let* ((probe (make-instance '%stats-probe-backend))
+           (*preferred-backend* :auto))
+      (let ((*http-backend* probe))
+        (ok (eq probe (ensure-http-backend)) "ensure-http-backend")
+        (ok (= 200 (response-status (get "https://example.test/bound" :trust-env nil)))
+            "get answered by the probe")
+        (let ((s (make-session :trust-env nil)))
+          (ok (eq probe (session-backend s)) "make-session"))
+        (testing "an explicit :preferred still wins"
+          (let ((other (make-instance (quote %stats-probe-backend))))
+            (ok (eq other (ensure-http-backend other)))
+            (ok (eq other (session-backend (make-session :preferred other :trust-env nil))))))))))

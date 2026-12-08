@@ -121,13 +121,17 @@
                 (multiple-value-bind (n bad) (%threaded-gets url :dexador)
                   (ok (and (= 24 n) (null bad))
                       (format nil ":dexador: ~D results, failures ~S" n bad))))
+              (testing "8 threads x 3 blocking GETs with :preferred :async (event-backend-libuv#31)"
+                (multiple-value-bind (n bad) (%threaded-gets url :async)
+                  (ok (and (= 24 n) (null bad))
+                      (format nil ":async: ~D results, failures ~S" n bad))))
               (testing "requests in a thread pool: 8 threads x 3 GETs with the default :auto"
                 ;; The prosecution asserted ":auto picks async here" to show
                 ;; that async-first blocking :auto breaks under threads. The fix
                 ;; keeps blocking :auto dexador first until one libuv loop per
                 ;; thread is safe (event-backend-libuv#31).
-                (ok (string-equal "dexador" (backend-name (ensure-http-backend :auto)))
-                    "blocking :auto picks dexador here")
+                (ok (string-equal "async" (backend-name (ensure-http-backend :auto)))
+                    "blocking :auto picks async (#32)")
                 (multiple-value-bind (n bad) (%threaded-gets url :auto)
                   (ok (and (= 24 n) (null bad))
                       (format nil ":auto: ~D results, failures ~S" n bad)))))
@@ -220,11 +224,11 @@
                                                                (= 200 (response-status r))))
                                               res))
                       (format nil "get-async x3: ~S" res))))
-              (testing "a default session: blocking calls on dexador, -async calls on async"
+              (testing "a default session: blocking and -async calls on async (#32)"
                 (let ((s (make-session :trust-env nil)))
                   (unwind-protect
                       (progn
-                        (ok (string-equal "dexador" (backend-name (session-backend s))))
+                        (ok (string-equal "async" (backend-name (session-backend s))))
                         (ok (= 200 (response-status (session-get s url))) "session-get")
                         (let ((res (%run-promises-on-libuv
                                     (lambda () (list (session-get-async s url)

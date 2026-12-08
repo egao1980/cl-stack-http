@@ -19,7 +19,7 @@
 
 (defun make-session (&rest keys
                      &key (backend nil backendp)
-                       (preferred *preferred-backend*)
+                       (preferred (%default-preference))
                        (json t) (sexp t)
                        params cert
                        (trust-env t)

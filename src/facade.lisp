@@ -89,7 +89,7 @@
 
 (defun request (method url &rest keys
                 &key (backend nil backendp)
-                  (preferred *preferred-backend*)
+                  (preferred (%default-preference))
                   (client nil clientp)
                   (slurp :auto) filesystem
                   auth cert
@@ -174,7 +174,7 @@
 
 (defun request-async (method url &rest keys
                       &key (backend nil backendp)
-                        (preferred *preferred-backend*)
+                        (preferred (%default-preference))
                         (client nil clientp)
                         (slurp :auto) filesystem
                         auth cert
