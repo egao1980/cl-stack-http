@@ -1,7 +1,7 @@
 (defsystem "cl-stack-http"
   :version "0.3.0"
   :description "requests/httpx-like HTTP client over http-protocol (JSON/sexp, pathlib FS, selectable backends)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("http-protocol"
                "cl-stack-pathlib"
