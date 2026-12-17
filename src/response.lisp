@@ -7,7 +7,9 @@
   (%response-octets response))
 
 (defun charset-from-content-type (content-type)
-  "Parse charset= from a Content-Type header → encoding-protocol keyword or NIL."
+  "Parse charset= from a Content-Type header → encoding-protocol keyword or NIL.
+   The name goes through ENCODING-PROTOCOL:FIND-ENCODING, which never interns:
+   an unknown charset is NIL."
   (when (and content-type (plusp (length content-type)))
     (let* ((s (string-downcase content-type))
            (pos (search "charset=" s :test #'char=)))
@@ -16,13 +18,8 @@
                (end (or (position #\; s :start start) (length s)))
                (raw (string-trim '(#\Space #\Tab #\" #\') (subseq s start end))))
           (when (plusp (length raw))
-            (cond
-              ((or (string= raw "utf-8") (string= raw "utf8")) :utf-8)
-              ((or (string= raw "iso-8859-1") (string= raw "latin-1")
-                   (string= raw "latin1"))
-               :iso-8859-1)
-              ((string= raw "us-ascii") :ascii)
-              (t (ignore-errors (intern (string-upcase raw) :keyword))))))))))
+            (handler-case (values (encoding-protocol:find-encoding raw))
+              (encoding-protocol:encoding-unknown-encoding () nil))))))))
 
 (defun detect-encoding (response &optional override)
   "Encoding for RESPONSE-TEXT. OVERRIDE wins, else Content-Type charset, else :utf-8."

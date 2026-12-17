@@ -125,6 +125,13 @@ On load, installs [`json-protocol`](https://github.com/egao1980/json-protocol)
 (http-protocol:response-data res :sexp)
 ```
 
+S-exp bodies are read with `sexp-protocol:safe-read-sexp` (0.4.0+): nothing is
+interned or evaluated, size and depth are bounded. Keywords read as themselves
+when they already exist; any other symbol, `pkg::x`, `#.` etc. signal
+`serdes-protocol:serdes-decode-error`. `decode-sexp` takes `:symbols`,
+`:unknown-symbol` and `:max-depth` to allow more. `charset=` names go through
+`encoding-protocol:find-encoding`; an unknown one is NIL (UTF-8 is used).
+
 ## Path / files
 
 Wire bodies stay FS-free (`http-file`). This package bridges pathlib:
@@ -133,13 +140,15 @@ Wire bodies stay FS-free (`http-file`). This package bridges pathlib:
 - httpx file tuples: `("name.txt" octets "text/plain")`
 - `:slurp :auto` — memory on dexador, stream otherwise
 - `download` / `download-many` / `upload` (+ `-async`) — streamed GET/POST with pathlib write/read
+- `download` goes through `request` (auth, netrc, `:cert`, `:preferred`, … all apply). `:raise-for-status t` signals `http-status-error` on 4xx / 5xx and writes nothing. The body goes to a temporary file beside the target, renamed at the end: a failure part way leaves no file (0.4.0+)
 
 ## Session / auth / env
 
 - default timeout **5s**, `:trust-env t` → system/env proxy + `~/.netrc`
 - proxy precedence (requests-like): a request `:proxy` → the session's `:proxy` → the environment under `:trust-env`; `:trust-env nil` never reads `*_proxy` (0.2.1+)
 - `:auth '(:basic u p)` / `:auth '(:bearer tok)` — wire (http-protocol)
-- `:auth (digest-auth user pass)` — 401 Digest challenge retry (sync)
+- `:auth (digest-auth user pass)` — 401 Digest challenge retry (sync); `uri=` is the request target with its query (0.4.0+); the password is kept as an `http-protocol:secret`
+- netrc (curl / Python `netrc` rules, 0.4.0+): `#` starts a comment only where a keyword is expected, so `password pa#ss` keeps its `#`; quoted tokens; `macdef` skipped. Passwords come back as `http-protocol:secret` (`http-protocol:reveal` for the string). Credentials go only to the netrc host; a redirect to another origin drops `Authorization`
 - `:auth oauth2-auth` — load [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2)
 - `:cert` → client cert paths on request `:extras`
 - `response-elapsed` / `response-bytes-downloaded` after send (0.1.6+)

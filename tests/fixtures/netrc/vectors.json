@@ -1,0 +1,384 @@
+{
+ "generator": "tests/fixtures/netrc/generate.py",
+ "python": "3.13.18",
+ "curl": "curl 8.7.1 (x86_64-apple-darwin26.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12 nghttp2/1.69.0",
+ "vectors": [
+  {
+   "name": "hash-inside-password",
+   "netrc": "machine 127.0.0.1 login bob password pa#ss\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "pa#ss"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "pa#ss"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "pa#ss"
+   }
+  },
+  {
+   "name": "hash-starts-password",
+   "netrc": "machine 127.0.0.1 login bob password #abc\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "#abc"
+   },
+   "curl": {
+    "login": "bob",
+    "password": ""
+   },
+   "follow": "python",
+   "expected": {
+    "login": "bob",
+    "password": "#abc"
+   }
+  },
+  {
+   "name": "hash-inside-login",
+   "netrc": "machine 127.0.0.1 login b#ob password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "b#ob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "b#ob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "b#ob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "comment-line",
+   "netrc": "# a comment\nmachine 127.0.0.1 login bob password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "indented-comment-line",
+   "netrc": "   # a comment\nmachine 127.0.0.1 login bob password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "trailing-comment",
+   "netrc": "machine 127.0.0.1 login bob password secret # note\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "trailing-comment-glued",
+   "netrc": "machine 127.0.0.1 login bob password secret #note\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "quoted-password-space",
+   "netrc": "machine 127.0.0.1 login bob password \"pa ss\"\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "pa ss"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "pa ss"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "pa ss"
+   }
+  },
+  {
+   "name": "quoted-password-hash",
+   "netrc": "machine 127.0.0.1 login bob password \"pa # ss\"\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "pa # ss"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "pa # ss"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "pa # ss"
+   }
+  },
+  {
+   "name": "quoted-password-escaped-quote",
+   "netrc": "machine 127.0.0.1 login bob password \"pa\\\"ss\"\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "pa\"ss"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "pa\"ss"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "pa\"ss"
+   }
+  },
+  {
+   "name": "quoted-login",
+   "netrc": "machine 127.0.0.1 login \"bob smith\" password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob smith",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob smith",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob smith",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "multi-line-entry",
+   "netrc": "machine 127.0.0.1\n  login bob\n  password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "tabs",
+   "netrc": "machine\t127.0.0.1\tlogin\tbob\tpassword\tsecret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "account-ignored",
+   "netrc": "machine 127.0.0.1 login bob account acct password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "other-machine-first",
+   "netrc": "machine other.test login eve password evil\nmachine 127.0.0.1 login bob password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "default-fallback",
+   "netrc": "machine other.test login eve password evil\ndefault login anon password guest\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "anon",
+    "password": "guest"
+   },
+   "curl": {
+    "login": "anon",
+    "password": "guest"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "anon",
+    "password": "guest"
+   }
+  },
+  {
+   "name": "macdef-skipped",
+   "netrc": "macdef init\ncd /pub\nmachine evil login eve password evil\n\nmachine 127.0.0.1 login bob password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  },
+  {
+   "name": "unquoted-backslash",
+   "netrc": "machine 127.0.0.1 login bob password pa\\ss\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "pass"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "pa\\ss"
+   },
+   "follow": "curl",
+   "expected": {
+    "login": "bob",
+    "password": "pa\\ss"
+   }
+  },
+  {
+   "name": "quoted-backslash-n",
+   "netrc": "machine 127.0.0.1 login bob password \"a\\nb\"\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "anb"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "a\nb"
+   },
+   "follow": "curl",
+   "expected": {
+    "login": "bob",
+    "password": "a\nb"
+   }
+  },
+  {
+   "name": "quoted-backslash-backslash",
+   "netrc": "machine 127.0.0.1 login bob password \"a\\\\b\"\n",
+   "host": "127.0.0.1",
+   "python": {
+    "login": "bob",
+    "password": "a\\b"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "a\\b"
+   },
+   "follow": "both",
+   "expected": {
+    "login": "bob",
+    "password": "a\\b"
+   }
+  },
+  {
+   "name": "commented-out-machine",
+   "netrc": "#machine 127.0.0.1 login eve password evil\nmachine 127.0.0.1 login bob password secret\n",
+   "host": "127.0.0.1",
+   "python": {
+    "error": "bad toplevel token '127.0.0.1'"
+   },
+   "curl": {
+    "login": "bob",
+    "password": "secret"
+   },
+   "follow": "curl",
+   "expected": {
+    "login": "bob",
+    "password": "secret"
+   }
+  }
+ ]
+}
