@@ -21,16 +21,26 @@
           (*package* (find-package :cl-user)))
       (prin1-to-string data))))
 
-(defun decode-sexp (octets-or-string)
-  "READ from UTF-8 octets/string with *READ-EVAL* NIL."
-  (let ((s (etypecase octets-or-string
-             (string octets-or-string)
-             ((vector (unsigned-byte 8))
-              (encoding-protocol:decode octets-or-string)))))
-    (with-standard-io-syntax
-      (let ((*read-eval* nil)
-            (*package* (find-package :cl-user)))
-        (read-from-string s)))))
+(defun %existing-keyword (name keywordp)
+  "SEXP-PROTOCOL :UNKNOWN-SYMBOL handler: a keyword token reads as that
+   keyword when it already exists; anything else is refused."
+  (or (and keywordp (find-symbol name :keyword))
+      (error 'sexp-protocol:sexp-unsafe-syntax :reason :unknown-symbol)))
+
+(defun decode-sexp (octets-or-string &key symbols (unknown-symbol #'%existing-keyword)
+                                       (max-depth 1000))
+  "Read one datum from UTF-8 octets / a string with SEXP-PROTOCOL:SAFE-READ-SEXP:
+   nothing is interned or evaluated, and size and depth are bounded. Numbers,
+   strings, characters, lists, vectors, T and NIL read as usual. A keyword
+   reads as itself when it exists already; other symbols need SYMBOLS (an
+   allowlist) or UNKNOWN-SYMBOL (:string, :error or a function, as
+   SAFE-READ-SEXP takes it). Anything refused signals
+   SERDES-PROTOCOL:SERDES-DECODE-ERROR (SEXP-PROTOCOL:SEXP-UNSAFE-SYNTAX for
+   unsafe syntax)."
+  (sexp-protocol:safe-read-sexp octets-or-string
+                                :symbols symbols
+                                :unknown-symbol unknown-symbol
+                                :max-depth max-depth))
 
 (defmethod encode-http-data (data (type (eql :sexp)) content-type)
   (let* ((octets (encoding-protocol:encode (encode-sexp data)))

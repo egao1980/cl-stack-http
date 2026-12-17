@@ -30,3 +30,28 @@
     (declare (ignore len))
     (ok (search "x-lisp" ct :test #'char-equal))
     (ok (equal '(1 2 3) (decode-http-data octets :sexp ct)))))
+
+;;; cl-stack-http#40: response text never interns and the reader is bounded.
+
+(deftest-parametrize sexp-decode-refuses-unsafe-input
+    ((body name package)
+     ("(zzqx-sexp-sym-40 1)" "ZZQX-SEXP-SYM-40" :cl-user)
+     ("(1 cl-stack-http::zzqx-internal-new-40)" "ZZQX-INTERNAL-NEW-40" :cl-stack-http)
+     ("(:zzqx-keyword-new-40 1)" "ZZQX-KEYWORD-NEW-40" :keyword)
+     ("#200000000*1" nil nil)
+     ("#.(error \"boom\")" nil nil))
+  (ok (signals (decode-sexp body) 'serdes-protocol:serdes-decode-error))
+  (when name
+    (ok (null (find-symbol name package))
+        (format nil "~A::~A not interned" package name))))
+
+(deftest sexp-decode-reads-data
+  (ok (equal '(1 "a" (2.5d0 :foo) t nil) (decode-sexp "(1 \"a\" (2.5d0 :foo) t nil)")))
+  (ok (equal '(1 2) (decode-sexp (%octets "(1 2)")))))
+
+(deftest charset-interns-nothing
+  (let ((name "ZZQX-CHARSET-40"))
+    (ok (null (charset-from-content-type "text/plain; charset=zzqx-charset-40")))
+    (ok (null (find-symbol name :keyword)))
+    (ok (eq :utf-8 (charset-from-content-type "text/plain; charset=\"UTF-8\"")))
+    (ok (eq :iso-8859-1 (charset-from-content-type "text/html;charset=latin1")))))

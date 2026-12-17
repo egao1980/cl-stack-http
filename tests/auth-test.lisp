@@ -2,7 +2,8 @@
 
 (deftest digest-auth-constructor
   (ok (digest-auth-p (digest-auth "u" "p")))
-  (ok (equal '("u" "p") (cdr (digest-auth "u" "p")))))
+  (ok (equal '("u" "p") (let ((a (digest-auth "u" "p")))
+                          (list (second a) (http-protocol:reveal (third a)))))))
 
 (deftest digest-authorization-header
   (let* ((chal (cl-stack-http::%parse-auth-params
@@ -22,10 +23,57 @@
     (let ((entries (parse-netrc p)))
       (ok (= 2 (length entries)))
       (ok (string= "alice" (getf (first entries) :login)))
-      (ok (equal '(:basic "alice" "s3cret")
-                 (netrc-auth-for-url "https://example.com/a" entries)))
-      (ok (equal '(:basic "bob" "x")
-                 (netrc-auth-for-url "https://other.test/" entries))))))
+      (flet ((plain (auth)
+               (when auth (list (first auth) (second auth) (http-protocol:reveal (third auth))))))
+        (ok (equal '(:basic "alice" "s3cret")
+                   (plain (netrc-auth-for-url "https://example.com/a" entries))))
+        (ok (equal '(:basic "bob" "x")
+                   (plain (netrc-auth-for-url "https://other.test/" entries))))))))
+
+;;; Netrc reference vectors (cl-stack-http#42): Python netrc and curl, frozen
+;;; by tests/fixtures/netrc/generate.py. Where they differ, "follow" names the
+;;; one this reader matches.
+
+(defun %netrc-vectors ()
+  (let ((doc (decode-json
+              (uiop:read-file-string
+               (asdf:system-relative-pathname "cl-stack-http"
+                                              "tests/fixtures/netrc/vectors.json")))))
+    (coerce (gethash "vectors" doc) 'list)))
+
+(defun %netrc-result (text host)
+  "(login password) netrc TEXT gives HOST, or NIL."
+  (uiop:with-temporary-file (:pathname p :stream s)
+    (write-string text s)
+    (finish-output s)
+    (let ((auth (netrc-auth-for-url (format nil "http://~A/" host) (parse-netrc p))))
+      (when auth
+        (list (second auth) (http-protocol:reveal (third auth)))))))
+
+(deftest netrc-reference-vectors
+  (let ((vectors (%netrc-vectors))
+        (agree 0))
+    (ok (<= 20 (length vectors)))
+    (dolist (v vectors)
+      (let* ((expected (gethash "expected" v))
+             (want (when (hash-table-p expected)
+                     (list (gethash "login" expected) (gethash "password" expected))))
+             (got (%netrc-result (gethash "netrc" v) (gethash "host" v))))
+        (when (equal want got) (incf agree))
+        (ok (equal want got)
+            (format nil "~A (follow ~A): ~S" (gethash "name" v) (gethash "follow" v) got))))
+    (ok (= agree (length vectors))
+        (format nil "~D of ~D vectors agree" agree (length vectors)))))
+
+(deftest netrc-password-is-a-secret
+  (uiop:with-temporary-file (:pathname p :stream s)
+    (write-line "machine example.com login alice password hunter2-42" s)
+    (finish-output s)
+    (let* ((entries (parse-netrc p))
+           (auth (netrc-auth-for-url "https://example.com/" entries)))
+      (ok (null (search "hunter2-42" (prin1-to-string entries))))
+      (ok (null (search "hunter2-42" (prin1-to-string auth))))
+      (ok (equal "hunter2-42" (http-protocol:reveal (getf (first entries) :password)))))))
 
 (deftest normalize-cert-shapes
   (multiple-value-bind (c k) (normalize-cert #p"/c.pem")

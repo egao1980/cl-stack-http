@@ -1,11 +1,12 @@
 (defsystem "cl-stack-http"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "requests/httpx-like HTTP client over http-protocol (JSON/sexp, pathlib FS, selectable backends)"
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("http-protocol"
                "cl-stack-pathlib"
                "json-backend-jzon"
+               "sexp-protocol"
                "alexandria"
                "encoding-protocol"
                "crypto-protocol"
@@ -53,7 +54,8 @@
                (:file "auth-test")
                (:file "dx-test")
                (:file "auto-async-edge-test")
-               (:file "proxy-test"))
+               (:file "proxy-test")
+               (:file "credentials-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

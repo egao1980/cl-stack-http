@@ -136,30 +136,46 @@
            (path:with-auto-overwrite () (do-write)))))))
   dest)
 
+(defun %call-with-download-temp (dest writer)
+  "Call WRITER on a new temporary file beside DEST, then rename it to DEST.
+   When WRITER fails (a short body, a closed connection) the temporary file
+   is deleted: DEST is never left half written."
+  (let ((tmp (path:make-temp-file :directory (path:parent dest)
+                                  :prefix (format nil ".~A." (path:name dest))
+                                  :suffix ".part"
+                                  :filesystem (path:path-filesystem dest)))
+        (done nil))
+    (unwind-protect
+         (progn
+           (funcall writer tmp)
+           (path:rename-path tmp dest :replace t)
+           (setf done t))
+      (unless done
+        (ignore-errors (path:delete-path tmp :missing-ok t))))
+    dest))
+
 (defun %write-download (dest octets &key overwrite create-parents)
   "Write OCTETS to DEST path. Honours overwrite / create-parents policy."
   (%with-download-write-policy
    dest overwrite create-parents
-   (lambda () (path:write-bytes dest octets))))
+   (lambda ()
+     (%call-with-download-temp dest (lambda (tmp) (path:write-bytes tmp octets))))))
 
 (defun %write-download-stream (dest input &key overwrite create-parents
-                               (buffer-size *http-stream-buffer-size*))
-  "Copy INPUT stream to DEST in BUFFER-SIZE chunks (O(buffer), not O(body))."
-  (let ((buf (make-array buffer-size :element-type '(unsigned-byte 8)))
-        (first t))
+                                            (buffer-size *http-stream-buffer-size*))
+  "Copy INPUT stream to DEST in BUFFER-SIZE chunks (O(buffer), not O(body)).
+   The chunks go to a temporary file renamed to DEST at the end."
+  (let ((buf (make-array buffer-size :element-type '(unsigned-byte 8))))
     (%with-download-write-policy
      dest overwrite create-parents
      (lambda ()
-       (loop for n = (read-sequence buf input)
-             while (plusp n)
-             do (let ((chunk (subseq buf 0 n))) ; copy — FS may retain the vector
-                  (if first
-                      (progn
-                        (path:write-bytes dest chunk)
-                        (setf first nil))
-                      (path:write-bytes dest chunk :append t)))
-             finally (when first
-                       (path:write-bytes dest #()))))))
+       (%call-with-download-temp
+        dest
+        (lambda (tmp)
+          (loop for n = (read-sequence buf input)
+                while (plusp n)
+                do (path:write-bytes tmp (subseq buf 0 n) ; copy: FS may keep it
+                                     :append t)))))))
   dest)
 
 (defun %persist-response-body (dest response &key overwrite create-parents)
@@ -220,36 +236,48 @@
         (path:join dest name)
         dest)))
 
+(defparameter +download-keys+
+  '(:overwrite :create-parents :filename :raise-for-status)
+  "DOWNLOAD's own keys; the rest go to REQUEST.")
+
+(defun %check-download-status (response raise-for-status)
+  "With RAISE-FOR-STATUS, signal HTTP-STATUS-ERROR for a 4xx / 5xx RESPONSE
+   before anything is written; its body is closed unread."
+  (when (and raise-for-status (>= (response-status response) 400))
+    (ignore-errors (close-response response))
+    (raise-for-status response))
+  response)
+
 (defun download (url path &rest keys
-                 &key (backend nil backendp) client
-                   (overwrite nil) filesystem
+                 &key (overwrite nil) filesystem
                    (create-parents t)
                    (filename nil)
+                   (raise-for-status nil)
                  &allow-other-keys)
   "GET URL and stream body to PATH (pathlib). Returns (values path response).
 
+   Goes through REQUEST, so every REQUEST key works (:auth with the Digest
+   retry and auth objects, netrc under :trust-env, :cert, :preferred,
+   :default-params, :client, …).
    Uses `:want-stream t` so peak Lisp memory stays O(buffer), not O(body).
+   RAISE-FOR-STATUS: a 4xx / 5xx answer signals HTTP-STATUS-ERROR and writes
+   nothing. The body goes to a temporary file renamed to PATH at the end, so
+   a failure part way leaves no file under PATH.
    If PATH is a directory (trailing slash / existing dir), the file name comes
    from Content-Disposition (filename / filename*), else the URL basename.
    FILENAME string overrides; T / :content-disposition requires a CD name."
-  (declare (ignore client))
-  (let* ((trust-env (getf keys :trust-env t))
-         (http-keys (remove-from-plist keys :overwrite :filesystem :create-parents
-                                            :backend :preferred :trust-env :cert
-                                            :slurp :default-params :raise-for-status
-                                            :filename))
-         (http-keys (if (and trust-env
-                             (eq (getf http-keys :proxy :%missing) :%missing))
-                        (list* :proxy (make-http-proxy-config :system t) http-keys)
-                        http-keys))
-         (backend (if backendp backend (ensure-http-backend)))
-         (*http-backend* backend)
-         (path:*filesystem* (or filesystem path:*filesystem*))
+  (let* ((path:*filesystem* (or filesystem path:*filesystem*))
          (dest (path:ensure-path path))
-         (response (apply #'http:get url :force-binary t :want-stream t
-                          :backend backend http-keys))
-         (final (resolve-download-path dest response
-                                       :filename filename :url url)))
+         (response (%check-download-status
+                    (apply #'request :get url
+                                     :force-binary t :want-stream t :raise-for-status nil
+                           (apply #'remove-from-plist keys +download-keys+))
+                    raise-for-status))
+         (final (handler-bind ((error (lambda (e)
+                                        (declare (ignore e))
+                                        (ignore-errors (close-response response)))))
+                  (resolve-download-path dest response
+                                         :filename filename :url url))))
     (values (%persist-response-body final response
                                     :overwrite overwrite
                                     :create-parents create-parents)
@@ -315,33 +343,27 @@
               http-keys)))))
 
 (defun download-async (url path &rest keys
-                       &key (backend nil backendp) client
-                         (overwrite nil) filesystem
+                       &key (overwrite nil) filesystem
                          (create-parents t)
                          (filename nil)
+                         (raise-for-status nil)
                        &allow-other-keys)
   "Async DOWNLOAD. Promise resolves to (PATH . RESPONSE).
-   Same FILENAME / directory Content-Disposition rules as DOWNLOAD."
-  (declare (ignore client))
-  (let* ((trust-env (getf keys :trust-env t))
-         (http-keys (remove-from-plist keys :overwrite :filesystem :create-parents
-                                            :backend :preferred :trust-env :cert
-                                            :slurp :default-params :raise-for-status
-                                            :filename))
-         (http-keys (if (and trust-env
-                             (eq (getf http-keys :proxy :%missing) :%missing))
-                        (list* :proxy (make-http-proxy-config :system t) http-keys)
-                        http-keys))
-         (backend (if backendp backend (ensure-http-backend)))
-         (*http-backend* backend)
-         (path:*filesystem* (or filesystem path:*filesystem*))
+   Goes through REQUEST-ASYNC (same keys); same RAISE-FOR-STATUS, temporary
+   file and FILENAME / directory Content-Disposition rules as DOWNLOAD."
+  (let* ((path:*filesystem* (or filesystem path:*filesystem*))
+         (fs path:*filesystem*)
          (dest (path:ensure-path path)))
     (blackbird:attach
-     (apply #'http:get-async url :force-binary t :want-stream t
-            :backend backend http-keys)
+     (apply #'request-async :get url
+                            :force-binary t :want-stream t
+            (apply #'remove-from-plist keys +download-keys+))
      (lambda (response)
-       (let ((final (resolve-download-path dest response
-                                           :filename filename :url url)))
+       (let* ((path:*filesystem* fs)
+              (final (progn
+                       (%check-download-status response raise-for-status)
+                       (resolve-download-path dest response
+                                              :filename filename :url url))))
          (cons (%persist-response-body final response
                                        :overwrite overwrite
                                        :create-parents create-parents)
