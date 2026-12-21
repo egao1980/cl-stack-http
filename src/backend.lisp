@@ -1,7 +1,8 @@
 (in-package #:cl-stack-http)
 
 ;;; Platform-selectable http-protocol backends.
-;;; Soft-load ASDF systems — backends are not hard deps of cl-stack-http.
+;;; The default backends and event-backend-libuv are dependencies of cl-stack-http
+;;; (#38); only the explicit LOAD-HTTP-BACKEND runs ASDF at request time.
 
 (defvar *preferred-backend* :auto
   "Default backend keyword for ENSURE-HTTP-BACKEND.
@@ -19,17 +20,19 @@
              :message (format nil "unknown backend keyword ~S" name))))
 
 (defun %ensure-system-loaded (system)
-  "ASDF-load SYSTEM unless it is already loaded. ENSURE-HTTP-BACKEND runs on
-   every facade request: a bare ASDF:LOAD-SYSTEM re-plans the whole tree each
-   time (about 130 ms per GET with dexador, #29). Use ASDF:LOAD-SYSTEM to
-   pick up edited sources."
+  "ASDF-load SYSTEM unless it is already loaded. Only the explicit
+   LOAD-HTTP-BACKEND calls this: ENSURE-HTTP-BACKEND uses the default
+   backends declared as dependencies of cl-stack-http (#38), so a request
+   never runs ASDF itself (inside a test-op it would be a recursive OPERATE)."
   (unless (asdf:component-loaded-p system)
     (asdf:load-system system))
   system)
 
 (defun load-http-backend (name)
   "ASDF-load the system for NAME (:dexador|:async|:winhttp) unless it is
-   already loaded. Returns NAME."
+   already loaded. Returns NAME. The backends ENSURE-HTTP-BACKEND can pick are
+   dependencies of cl-stack-http; this explicit call is the only place the
+   facade may run ASDF at request time."
   (%ensure-system-loaded (%backend-system name))
   name)
 
@@ -45,13 +48,11 @@
    from http-backend-async:*event-backend-maker*; nothing set the maker, so it
    signalled \"No event loop\".
 
-   Loads event-backend-libuv when it is installed. When unset, sets
-   event-protocol:*event-backend* to a libuv backend and the maker to a thunk
-   returning the bound event-protocol:*event-backend* (libuv when nothing is
-   bound). A caller's own *event-backend* or maker is never replaced.
-   Returns true when a blocking SEND can find an event backend."
-  (handler-case (%ensure-system-loaded "event-backend-libuv")
-    (error () nil))
+   event-backend-libuv is a dependency of cl-stack-http (#38), loaded with it.
+   When unset, sets event-protocol:*event-backend* to a libuv backend and the
+   maker to a thunk returning the bound event-protocol:*event-backend* (libuv
+   when nothing is bound). A caller's own *event-backend* or maker is never
+   replaced. Returns true when a blocking SEND can find an event backend."
   (let* ((maker (%soft-symbol "*EVENT-BACKEND-MAKER*" :http-backend-async))
          (eb (%soft-symbol "*EVENT-BACKEND*" :event-protocol))
          (el (%soft-symbol "*EVENT-LOOP*" :event-protocol))
@@ -73,28 +74,29 @@
          t)))
 
 (defun %try-make-backend (name &key auto)
-  "Load system and construct backend, or NIL if unavailable / unsupported.
-   AUTO (the :auto order): :async counts as available only when it can find
-   an event backend (%WIRE-ASYNC-EVENT-CONTEXT); an explicit :async is made
-   either way, for a caller who binds its own event loop."
-  (handler-case
-      (progn
-        (load-http-backend name)
-        (ecase name
-          (:dexador
-           (funcall (find-symbol "MAKE-DEXADOR-BACKEND" :http-backend-dexador)))
-          (:async
-           (when (or (%wire-async-event-context) (not auto))
-             (funcall (find-symbol "MAKE-ASYNC-BACKEND" :http-backend-async))))
-          (:winhttp
-           (funcall (find-symbol "MAKE-WINHTTP-BACKEND" :http-backend-winhttp)))))
-    (asdf:missing-component () nil)
-    (error (e)
-      (when (typep e 'unsupported-operation)
-        (return-from %try-make-backend nil))
-      ;; Missing optional event backend / platform stub — treat as unavailable.
-      (warn "cl-stack-http: backend ~S unavailable: ~A" name e)
-      nil)))
+  "Construct the backend for NAME when its system is loaded, or NIL when
+   unavailable / unsupported. The :auto backends load as dependencies of
+   cl-stack-http (#38), not at request time. AUTO (the :auto order): :async
+   counts as available only when it can find an event backend
+   (%WIRE-ASYNC-EVENT-CONTEXT); an explicit :async is made either way, for a
+   caller who binds its own event loop."
+  (if (not (asdf:component-loaded-p (%backend-system name)))
+      nil
+      (handler-case
+          (ecase name
+            (:dexador
+             (funcall (find-symbol "MAKE-DEXADOR-BACKEND" :http-backend-dexador)))
+            (:async
+             (when (or (%wire-async-event-context) (not auto))
+               (funcall (find-symbol "MAKE-ASYNC-BACKEND" :http-backend-async))))
+            (:winhttp
+             (funcall (find-symbol "MAKE-WINHTTP-BACKEND" :http-backend-winhttp))))
+        (error (e)
+          (when (typep e 'unsupported-operation)
+            (return-from %try-make-backend nil))
+          ;; Missing optional event backend / platform stub — treat as unavailable.
+          (warn "cl-stack-http: backend ~S unavailable: ~A" name e)
+          nil))))
 
 (defun %auto-backend-order (&optional async)
   "Platform preference for :auto (README backend table); ENSURE-HTTP-BACKEND
@@ -136,14 +138,15 @@
   (or *http-backend* *preferred-backend*))
 
 (defun ensure-http-backend (&optional (prefer (%default-preference)))
-  "Return an HTTP-BACKEND for blocking calls, loading systems as needed.
-   PREFER defaults to a bound *HTTP-BACKEND*, else *PREFERRED-BACKEND*.
+  "Return an HTTP-BACKEND for blocking calls from the backends loaded as
+   dependencies. PREFER defaults to a bound *HTTP-BACKEND*, else
+   *PREFERRED-BACKEND*.
 
    PREFER — :auto (platform order, see %AUTO-BACKEND-ORDER: async first
    off Windows), :dexador, :async, :winhttp, an HTTP-BACKEND instance, or
    NIL → *HTTP-BACKEND* then :auto. REQUEST-ASYNC resolves :auto async first.
-   :async (explicit, or chosen by :auto) also wires an event backend when
-   event-backend-libuv is installed, so blocking calls need no event loop."
+   :async (explicit, or chosen by :auto) also wires an event backend, so
+   blocking calls need no event loop."
   (%ensure-http-backend prefer nil))
 
 (defmacro with-backend ((&optional (prefer '*preferred-backend*)) &body body)

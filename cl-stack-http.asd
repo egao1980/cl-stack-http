@@ -1,5 +1,5 @@
 (defsystem "cl-stack-http"
-  :version "0.4.0"
+  :version "0.4.1"
   :description "requests/httpx-like HTTP client over http-protocol (JSON/sexp, pathlib FS, selectable backends)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -13,10 +13,16 @@
                "secrets-protocol"
                "crypto-backend-ironclad"
                "mime-protocol"
+               ;; Default backends load as dependencies, not at request time (#38):
+               ;; the :auto order can pick them inside a consumer's test-op.
+               (:version "http-backend-dexador" "0.2.12")
+               "http-backend-async"
+               "event-backend-libuv"
+               (:feature :win32 "http-backend-winhttp")
                "quri")
   :properties
   (:cl-repo
-   (:ci (;; http-backend-dexador comes through the test system's :depends-on: an
+   (:ci (;; http-backend-dexador comes through :depends-on: an
          ;; :with entry for it pulls dexador's (:version "uiop" "3.1.1") as a
          ;; package and fails with 403 (egao1980/cl-repository#171).
          :with ("http-backend-async" "event-backend-libuv")
@@ -39,7 +45,8 @@
   :in-order-to ((test-op (test-op "cl-stack-http/tests"))))
 
 (defsystem "cl-stack-http/tests"
-  :depends-on ("cl-stack-http" "http-backend-dexador" "usocket" "bordeaux-threads" "rove")
+  :depends-on ("cl-stack-http" (:version "rove-fixtures" "0.1.1")
+               "usocket" "bordeaux-threads" (:version "rove" "0.14.0"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
@@ -57,5 +64,5 @@
                (:file "proxy-test")
                (:file "credentials-test"))
   :perform (test-op (o c)
-             (unless (symbol-call :rove :run c)
-               (error "tests failed for ~A" (component-name c)))))
+                    (unless (symbol-call :rove :run c)
+                      (error "tests failed for ~A" (component-name c)))))

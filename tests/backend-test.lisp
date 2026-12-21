@@ -42,21 +42,21 @@
       (ok (typep c 'http-protocol:http-status-error))
       (ok (= 404 (cl-stack-http:http-status-error-status c))))))
 
-(defmacro with-function-replaced ((name replacement) &body body)
-  "Run BODY with the global function NAME replaced by REPLACEMENT."
-  (let ((old (gensym "OLD")))
-    `(let ((,old (fdefinition ',name)))
-       (unwind-protect
-           (progn (setf (fdefinition ',name) ,replacement) ,@body)
-         (setf (fdefinition ',name) ,old)))))
+(deffixture no-async-event-backend ()
+  "Make %WIRE-ASYNC-EVENT-CONTEXT report no event backend for the test (#32, #45)."
+  (let ((old (fdefinition 'cl-stack-http::%wire-async-event-context)))
+    (setf (fdefinition 'cl-stack-http::%wire-async-event-context)
+          (constantly nil))
+    (yield)
+    (setf (fdefinition 'cl-stack-http::%wire-async-event-context) old)))
 
 (deftest auto-falls-back-to-dexador-without-event-backend
   #+win32 (skip "Windows :auto is winhttp-first by design")
   #-win32
   (if (not (%async-stack-installed-p))
       (skip +async-skip-message+)
-      (with-function-replaced (cl-stack-http::%wire-async-event-context
-                               (constantly nil))
+      (with-fixture (no-event-backend no-async-event-backend)
+        (declare (ignore no-event-backend))
         (testing ":auto for -ASYNC calls skips async when no event backend can be found"
           (ok (string-equal "dexador"
                             (backend-name (cl-stack-http::%ensure-http-backend :auto t)))))
@@ -108,6 +108,28 @@
               (progv (list eb) (list mine)
                 (ok (eq mine (funcall wired))
                     "a rebinding of *event-backend* is followed at request time"))))))))
+
+(deftest default-backends-are-dependencies
+  (testing "#38: every :auto backend and event-backend-libuv load with cl-stack-http, not inside a test-op"
+    (let ((deps (asdf:system-depends-on (asdf:find-system "cl-stack-http"))))
+      (labels ((provides-p (name dep)
+                 (cond
+                   ((stringp dep) (equal name dep))
+                   ((and (consp dep) (eq (first dep) :version))
+                    (equal name (second dep)))
+                   ((and (consp dep) (eq (first dep) :feature))
+                    (some (lambda (d) (provides-p name d)) (cddr dep)))
+                   (t nil))))
+        (dolist (system '("http-backend-dexador" "http-backend-async" "event-backend-libuv"))
+          (ok (some (lambda (dep) (provides-p system dep)) deps)
+              (format nil "~A in cl-stack-http :depends-on" system)))
+        #+win32
+        (ok (some (lambda (dep)
+                    (and (consp dep)
+                         (eq (first dep) :feature)
+                         (provides-p "http-backend-winhttp" dep)))
+                  deps)
+            "http-backend-winhttp is a :win32 dependency")))))
 
 (deftest ensure-backend-does-not-replan-loaded-system
   (testing "#29: a loaded backend system is not ASDF-planned again per request"
