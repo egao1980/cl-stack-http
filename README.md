@@ -76,20 +76,24 @@ server offers it, one engine for blocking and `-async` calls. A blocking call
 on the async backend runs on the client's I/O thread or a loop of its own;
 loops on several threads at once are safe since
 [event-backend-libuv#31](https://github.com/egao1980/event-backend-libuv/issues/31)
-(test `auto-async-get-from-threads`). Dexador is the fallback when the async
-stack is not installed or has no event backend. Before 0.3.0 blocking calls
-went dexador first. Pass `:preferred :dexador` to keep that.
+(test `auto-async-get-from-threads`). Dexador remains the fallback when the
+async backend has no event backend. Before 0.3.0 blocking calls went dexador
+first. Pass `:preferred :dexador` to keep that.
 
-`:async` (explicit or picked by `:auto`) needs no event-loop setup: it loads
-`event-backend-libuv` when installed and, when they are unset, sets
-`event-protocol:*event-backend*` and `http-backend-async:*event-backend-maker*`.
-The maker returns the bound `*event-backend*`, so a libev backend you bind is
-used instead. Your own maker or `*event-backend*` is never replaced. A
-blocking call makes a loop for itself and closes it; bind
-`event-protocol:*event-loop*` to run requests on your own loop.
+`:async` (explicit or picked by `:auto`) needs no event-loop setup:
+`event-backend-libuv` is a dependency of `cl-stack-http`; when they are unset,
+this facade sets `event-protocol:*event-backend*` and
+`http-backend-async:*event-backend-maker*`. The maker returns the bound
+`*event-backend*`, so a libev backend you bind is used instead. Your own maker
+or `*event-backend*` is never replaced. A blocking call makes a loop for itself
+and closes it; bind `event-protocol:*event-loop*` to run requests on your own
+loop.
 
-A backend system is ASDF-loaded once: later requests do not re-plan it
-(call `asdf:load-system` yourself to pick up edited sources).
+The default backends and `event-backend-libuv` are dependencies of
+`cl-stack-http` (`http-backend-winhttp` on Windows), so they load with the
+system and a request never runs `asdf:load-system` (inside a test-op that
+would be a recursive `operate`, #38). `load-http-backend` remains the explicit
+ASDF-load call.
 
 ## Responses and conditions
 

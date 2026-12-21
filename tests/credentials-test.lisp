@@ -228,8 +228,7 @@
                   "create-parents makes a/b/"))))))))
 
 (deftest download-short-body-leaves-no-file
-  (dolist (backend (remove :dexador (%credential-test-backends)))
-    ;; dexador reports no short body yet (http-backend-dexador#58).
+  (dolist (backend (%credential-test-backends))
     (testing (format nil "~(~A~): connection closed mid-body" backend)
       (with-download-directory (dir)
         (with-scripted-origin (port heads)
