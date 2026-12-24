@@ -70,9 +70,7 @@
     (setf *data-serializers* (acons :json #'encode-json
                                     (remove :json *data-serializers* :key #'car))
           *data-deserializers* (acons :json #'decode-json
-                                      (remove :json *data-deserializers* :key #'car)))
-    ;; Keep json-protocol's http hooks in sync when present.
-    (ignore-errors (stack-json:install-http-json-hooks)))
+                                      (remove :json *data-deserializers* :key #'car))))
   (when sexp
     (setf *data-serializers* (acons :sexp #'encode-sexp
                                     (remove :sexp *data-serializers* :key #'car))
