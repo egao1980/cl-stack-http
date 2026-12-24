@@ -45,8 +45,8 @@
   :in-order-to ((test-op (test-op "cl-stack-http/tests"))))
 
 (defsystem "cl-stack-http/tests"
-  :depends-on ("cl-stack-http" (:version "rove-fixtures" "0.1.1")
-               "usocket" "bordeaux-threads" (:version "rove" "0.14.0"))
+  :depends-on ("cl-stack-http" (:version "rove-fixtures" "0.1.2")
+               "usocket" "bordeaux-threads" (:version "rove" "0.15.1"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
