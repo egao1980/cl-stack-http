@@ -117,7 +117,7 @@ readers and conditions are re-exported (the same symbols), so
 ## Serdes
 
 On load, installs [`json-protocol`](https://github.com/egao1980/json-protocol)
-(jzon default) + readable S-exp codecs into `http-protocol`
+(json-protocol, any backend) + readable S-exp codecs into `http-protocol`
 `*json-encoder*` / `*data-serializers*`. JSON `null` → `:null`.
 
 ```lisp

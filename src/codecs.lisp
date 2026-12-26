@@ -1,10 +1,9 @@
 (in-package #:cl-stack-http)
 
-;;; Default JSON via json-protocol (jzon backend) + S-expression codecs
-;;; for http-protocol serdes.
+;;; Default JSON via json-protocol + S-expression codecs for http-protocol serdes.
 
 (defun encode-json (data)
-  "Serialize DATA to a UTF-8 JSON string (stack-json / jzon)."
+  "Serialize DATA to a UTF-8 JSON string (stack-json)."
   (stack-json:encode data))
 
 (defun decode-json (octets-or-string)
