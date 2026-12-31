@@ -1,9 +1,9 @@
 (defsystem "cl-stack-http"
-  :version "0.4.3"
+  :version "0.4.4"
   :description "requests/httpx-like HTTP client over http-protocol (JSON/sexp, pathlib FS, selectable backends)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("http-protocol"
+  :depends-on ((:version "http-protocol" "0.17.0")
                "cl-stack-pathlib"
                (:version "json-protocol" "0.22.0")
                "sexp-protocol"
@@ -19,6 +19,8 @@
                "http-backend-async"
                "event-backend-libuv"
                (:feature :win32 "http-backend-winhttp")
+               ;; http-protocol reads the Windows proxy settings through it (#52).
+               "process-backend-uiop"
                "quri")
   :properties
   (:cl-repo
@@ -46,6 +48,7 @@
 
 (defsystem "cl-stack-http/tests"
   :depends-on ("cl-stack-http" (:version "rove-fixtures" "0.1.2")
+               "process-protocol"
                "usocket" "bordeaux-threads" (:version "rove" "0.15.1"))
   :pathname "tests"
   :serial t

@@ -95,6 +95,9 @@ system and a request never runs `asdf:load-system` (inside a test-op that
 would be a recursive `operate`, #38). `load-http-backend` remains the explicit
 ASDF-load call.
 
+`process-backend-uiop` is a dependency too (0.4.4+): `http-protocol` 0.17.0
+loads no process backend, and needs one to read the Windows proxy settings (#52).
+
 ## Responses and conditions
 
 One package for the requests-shaped surface: the `http-protocol` response
