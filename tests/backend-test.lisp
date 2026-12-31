@@ -131,6 +131,13 @@
                   deps)
             "http-backend-winhttp is a :win32 dependency")))))
 
+(deftest process-backend-is-a-dependency
+  (testing "#52: http-protocol loads no process backend, so cl-stack-http names one"
+    (ok (member "process-backend-uiop"
+                (asdf:system-depends-on (asdf:find-system "cl-stack-http"))
+                :test #'equal)
+        "process-backend-uiop in cl-stack-http :depends-on")))
+
 (deftest ensure-backend-does-not-replan-loaded-system
   (testing "#29: a loaded backend system is not ASDF-planned again per request"
     (ensure-http-backend :dexador)

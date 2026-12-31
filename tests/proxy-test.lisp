@@ -222,3 +222,17 @@
         (let ((got (%which-proxy :async :session :session :env :env
                                         :via :session-async)))
           (ok (equal "session" got) (format nil "answered by ~S" got))))))
+
+(deftest system-proxy-lookup-has-a-process-backend
+  (testing "#52: cl-stack-http alone brings the process backend that reads the Windows proxy settings"
+    (ok process-protocol:*process-backend*)
+    (let ((warnings 0))
+      (%call-with-proxy-environment
+       '()
+       (lambda ()
+         (handler-bind ((system-proxy-unavailable
+                          (lambda (c)
+                            (incf warnings)
+                            (muffle-warning c))))
+           (make-http-proxy-config))))
+      (ok (= 0 warnings) (format nil "~D system-proxy-unavailable warnings" warnings)))))
